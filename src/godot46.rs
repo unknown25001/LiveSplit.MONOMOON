@@ -49,6 +49,10 @@ mod offsets {
         pub const STRIDE: u64 = 0x18;
         pub const OBJ_PTR: u64 = 0x10;
     }
+
+    pub mod canvas_item {
+        pub const VISIBLE: u64 = 0x390;
+    }
 }
 
 pub mod variant_type {
@@ -154,6 +158,14 @@ pub fn read_string_name(process: &Process, sn_data_ptr: u64) -> Option<String> {
 pub fn read_node_name(process: &Process, node: Address) -> Option<String> {
     let sn_data = process.read::<u64>(node + offsets::node::NAME).ok()?;
     read_string_name(process, sn_data)
+}
+
+/// Read `CanvasItem::visible` from a `CanvasItem*` (`Node2D` / `Control`).
+pub fn read_canvas_item_visible(process: &Process, canvas_item: Address) -> Option<bool> {
+    let v = process
+        .read::<u8>(canvas_item + offsets::canvas_item::VISIBLE)
+        .ok()?;
+    Some(v != 0)
 }
 
 /// Find an immediate child node by name in `Node::data.children` (`HashMap<StringName, Node*>`).

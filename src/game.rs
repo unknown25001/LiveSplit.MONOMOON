@@ -2,8 +2,8 @@ use asr::{future::next_tick, Address, Process};
 
 use crate::{
     godot46::{
-        find_child_node, get_script_instance, read_member_variant_addr, read_variant_bool,
-        read_variant_int, read_variant_int_array_mask, read_variant_object,
+        find_child_node, get_script_instance, read_canvas_item_visible, read_member_variant_addr,
+        read_variant_bool, read_variant_int, read_variant_int_array_mask, read_variant_object,
         resolve_member_indices, SceneTree,
     },
     settings::SplitId,
@@ -22,11 +22,20 @@ mod ids {
     pub const ITEM_COMPASS: u64 = 1 << 3;
     pub const ITEM_INSTRUMENT: u64 = 1 << 4;
     pub const ITEM_MARKERS: u64 = 1 << 5;
+    pub const ITEM_FRAGMENT_1: u64 = 1 << 6;
+    pub const ITEM_FRAGMENT_2: u64 = 1 << 7;
+    pub const ITEM_FRAGMENT_3: u64 = 1 << 8;
+    pub const ITEM_FRAGMENT_4: u64 = 1 << 9;
 
     pub const CONSTELLATION_OWL: u64 = 1 << 1;
     pub const CONSTELLATION_WOLF: u64 = 1 << 2;
     pub const CONSTELLATION_RABBIT: u64 = 1 << 3;
     pub const CONSTELLATION_FISH: u64 = 1 << 4;
+
+    pub const SPECIAL_EVENT_CONSTELLATION_FISH: i64 = 4;
+    pub const SPECIAL_EVENT_CONSTELLATION_OWL: i64 = 5;
+    pub const SPECIAL_EVENT_CONSTELLATION_RABBIT: i64 = 6;
+    pub const SPECIAL_EVENT_CONSTELLATION_WOLF: i64 = 7;
 
     pub const DRAGON_EARTH: u64 = 1 << 1;
     pub const DRAGON_WATER: u64 = 1 << 2;
@@ -58,6 +67,7 @@ pub struct GameSnapshot {
     pub screen_fader_is_showing: bool,
     pub intro_cutscene_active: bool,
     pub player_is_in_limbo: bool,
+    pub ancient_fragment_visible: Option<bool>,
     pub game_time_ms: i64,
     pub checkpoint: i64,
     pub special_save_event: i64,
@@ -114,6 +124,8 @@ struct GameGlobalsIndices {
     is_in_game: usize,
     loading_state: usize,
     player: usize,
+    in_conversation: usize,
+    current_region: usize,
 }
 
 pub struct MonomoonGame {
@@ -190,13 +202,21 @@ impl MonomoonGame {
         let gg_slots = resolve_member_indices(
             process,
             game_globals_inst,
-            &["is_in_game", "loading_state", "player"],
+            &[
+                "is_in_game",
+                "loading_state",
+                "player",
+                "in_conversation",
+                "current_region",
+            ],
         );
 
         let gg_idx = GameGlobalsIndices {
             is_in_game: gg_slots[0]?,
             loading_state: gg_slots[1]?,
             player: gg_slots[2]?,
+            in_conversation: gg_slots[3]?,
+            current_region: gg_slots[4]?,
         };
 
         let sf_is_showing_idx =
@@ -231,6 +251,7 @@ impl MonomoonGame {
             read_bool_member(process, self.screen_fader_inst, self.sf_is_showing_idx)?;
         let intro_cutscene_active = self.is_intro_cutscene_active(process).unwrap_or(false);
         let player_is_in_limbo = self.read_player_is_in_limbo(process);
+        let ancient_fragment_visible = self.read_ancient_fragment_visible(process);
 
         let game_time_ms =
             read_int_member(process, self.game_state_inst, self.gs_idx.game_time_ms)?;
@@ -289,6 +310,7 @@ impl MonomoonGame {
             screen_fader_is_showing,
             intro_cutscene_active,
             player_is_in_limbo,
+            ancient_fragment_visible,
             game_time_ms,
             checkpoint,
             special_save_event,
@@ -328,6 +350,20 @@ impl MonomoonGame {
             }
         };
         read_bool_member(process, player_inst, idx).unwrap_or(false)
+    }
+
+    fn read_ancient_fragment_visible(&self, process: &Process) -> Option<bool> {
+        if !read_bool_member(process, self.game_globals_inst, self.gg_idx.in_conversation)
+            .unwrap_or(false)
+        {
+            return None;
+        }
+        let region_var =
+            read_member_variant_addr(process, self.game_globals_inst, self.gg_idx.current_region)?;
+        let region_node = read_variant_object(process, region_var)??;
+        let conv_node = find_child_node(process, region_node, "AncientConversation")?;
+        let frag_node = find_child_node(process, conv_node, "Fragment")?;
+        read_canvas_item_visible(process, frag_node)
     }
 
     fn is_intro_cutscene_active(&mut self, process: &Process) -> Option<bool> {
@@ -408,6 +444,20 @@ fn rising_bit(prev: u64, curr: u64, bit: u64) -> bool {
     (prev & bit) == 0 && (curr & bit) != 0
 }
 
+fn moon_fragment_absorbed(
+    prev: &GameSnapshot,
+    curr: &GameSnapshot,
+    special_event: i64,
+    constellation_bit: u64,
+    fragment_item_bit: u64,
+) -> bool {
+    prev.ancient_fragment_visible == Some(true)
+        && curr.ancient_fragment_visible == Some(false)
+        && curr.special_save_event == special_event
+        && (curr.solved_constellations & constellation_bit) != 0
+        && (curr.items_mask & fragment_item_bit) != 0
+}
+
 pub fn check_splits(
     prev: &GameSnapshot,
     curr: &GameSnapshot,
@@ -469,19 +519,43 @@ pub fn check_splits(
     // P1: Moon Pieces (Constellations)
     try_fire(
         SplitId::MoonFish,
-        rising_bit(prev.solved_constellations, curr.solved_constellations, ids::CONSTELLATION_FISH),
+        moon_fragment_absorbed(
+            prev,
+            curr,
+            ids::SPECIAL_EVENT_CONSTELLATION_FISH,
+            ids::CONSTELLATION_FISH,
+            ids::ITEM_FRAGMENT_2,
+        ),
     );
     try_fire(
         SplitId::MoonRabbit,
-        rising_bit(prev.solved_constellations, curr.solved_constellations, ids::CONSTELLATION_RABBIT),
+        moon_fragment_absorbed(
+            prev,
+            curr,
+            ids::SPECIAL_EVENT_CONSTELLATION_RABBIT,
+            ids::CONSTELLATION_RABBIT,
+            ids::ITEM_FRAGMENT_3,
+        ),
     );
     try_fire(
         SplitId::MoonWolf,
-        rising_bit(prev.solved_constellations, curr.solved_constellations, ids::CONSTELLATION_WOLF),
+        moon_fragment_absorbed(
+            prev,
+            curr,
+            ids::SPECIAL_EVENT_CONSTELLATION_WOLF,
+            ids::CONSTELLATION_WOLF,
+            ids::ITEM_FRAGMENT_4,
+        ),
     );
     try_fire(
         SplitId::MoonOwl,
-        rising_bit(prev.solved_constellations, curr.solved_constellations, ids::CONSTELLATION_OWL),
+        moon_fragment_absorbed(
+            prev,
+            curr,
+            ids::SPECIAL_EVENT_CONSTELLATION_OWL,
+            ids::CONSTELLATION_OWL,
+            ids::ITEM_FRAGMENT_1,
+        ),
     );
 
     // P1: Dragons
