@@ -1,0 +1,20 @@
+[package]
+name = "monomoon-autosplit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "LiveSplit Auto Splitting Runtime (ASR) autosplitter for MONOMOON"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+asr = { git = "https://github.com/LiveSplit/asr", rev = "06f244ead9d700618b5bd22b0ddb334c0c791b57", features = ["alloc", "signature"] }
+dlmalloc = { version = "0.2", features = ["global"] }
+
+[profile.release]
+lto = true
+opt-level = "s"
+codegen-units = 1
+panic = "abort"
+strip = true
