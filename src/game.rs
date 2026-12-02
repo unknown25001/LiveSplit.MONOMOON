@@ -59,6 +59,7 @@ pub struct GameSnapshot {
     pub loading_state: i64,
     pub is_loaded: bool,
     pub player_enable_input: bool,
+    pub screen_fader_is_showing: bool,
     pub game_time_ms: i64,
     pub checkpoint: i64,
     pub special_save_event: i64,
@@ -80,7 +81,7 @@ impl GameSnapshot {
     }
 
     pub fn can_control(self) -> bool {
-        self.in_live_gameplay() && self.player_enable_input
+        self.in_live_gameplay() && self.player_enable_input && self.screen_fader_is_showing
     }
 }
 
@@ -108,8 +109,10 @@ struct GameGlobalsIndices {
 pub struct MonomoonGame {
     game_state_inst: Address,
     game_globals_inst: Address,
+    screen_fader_inst: Address,
     gs_idx: GameStateIndices,
     gg_idx: GameGlobalsIndices,
+    sf_is_showing_idx: usize,
     id_set32_data_idx: Option<usize>,
     id_set_unlim_data_idx: Option<usize>,
     player_enable_input_idx: Option<usize>,
@@ -132,9 +135,11 @@ impl MonomoonGame {
 
         let game_state_node = find_child_node(process, root, "GameState")?;
         let game_globals_node = find_child_node(process, root, "GameGlobals")?;
+        let screen_fader_node = find_child_node(process, root, "ScreenFader")?;
 
         let game_state_inst = get_script_instance(process, game_state_node)?;
         let game_globals_inst = get_script_instance(process, game_globals_node)?;
+        let screen_fader_inst = get_script_instance(process, screen_fader_node)?;
 
         let gs_slots = resolve_member_indices(
             process,
@@ -182,15 +187,20 @@ impl MonomoonGame {
             player: gg_slots[2]?,
         };
 
+        let sf_is_showing_idx =
+            resolve_member_indices(process, screen_fader_inst, &["is_showing"])[0]?;
+
         asr::print_message(
-            "Located MONOMOON SceneTree, GameState, and GameGlobals",
+            "Located MONOMOON SceneTree, GameState, GameGlobals, and ScreenFader",
         );
 
         Some(Self {
             game_state_inst,
             game_globals_inst,
+            screen_fader_inst,
             gs_idx,
             gg_idx,
+            sf_is_showing_idx,
             id_set32_data_idx: None,
             id_set_unlim_data_idx: None,
             player_enable_input_idx: None,
@@ -205,6 +215,8 @@ impl MonomoonGame {
 
         let player_enable_input =
             self.read_player_enable_input(process).unwrap_or(false);
+        let screen_fader_is_showing =
+            read_bool_member(process, self.screen_fader_inst, self.sf_is_showing_idx)?;
 
         let game_time_ms =
             read_int_member(process, self.game_state_inst, self.gs_idx.game_time_ms)?;
@@ -261,6 +273,7 @@ impl MonomoonGame {
             loading_state,
             is_loaded,
             player_enable_input,
+            screen_fader_is_showing,
             game_time_ms,
             checkpoint,
             special_save_event,
@@ -342,7 +355,7 @@ pub fn should_start(prev: &GameSnapshot, curr: &GameSnapshot) -> bool {
         && curr.special_save_event == 0
         && curr.items_mask == 0
         && curr.solved_constellations == 0
-        && curr.game_time_ms < 30_000
+        && curr.game_time_ms < 120_000
 }
 
 pub fn should_reset(prev: &GameSnapshot, curr: &GameSnapshot) -> bool {
