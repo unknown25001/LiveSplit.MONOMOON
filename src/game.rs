@@ -13,10 +13,8 @@ mod ids {
     pub const LOADING_STATE_NOT_LOADED: i64 = 0;
     pub const LOADING_STATE_GAME_SHOWN: i64 = 6;
 
-    pub const SPECIAL_EVENT_SKY_MOON: i64 = 9;
-    pub const SPECIAL_EVENT_POST_SKY_MOON: i64 = 21;
-    pub const SPECIAL_EVENT_POST_END: i64 = 23;
-
+    pub const DOOR_SKY_MOON: u64 = 1 << 11;
+    pub const DOOR_KING_MARKER: u64 = 1 << 14;
     pub const DOOR_STATUE_ORB_BROKEN: u64 = 1 << 22;
 
     pub const ITEM_MAP: u64 = 1 << 0;
@@ -60,6 +58,7 @@ pub struct GameSnapshot {
     pub is_loaded: bool,
     pub screen_fader_is_showing: bool,
     pub intro_cutscene_active: bool,
+    pub player_is_in_limbo: bool,
     pub game_time_ms: i64,
     pub checkpoint: i64,
     pub special_save_event: i64,
@@ -105,6 +104,7 @@ struct GameStateIndices {
 struct GameGlobalsIndices {
     is_in_game: usize,
     loading_state: usize,
+    player: usize,
 }
 
 pub struct MonomoonGame {
@@ -117,6 +117,7 @@ pub struct MonomoonGame {
     sf_is_showing_idx: usize,
     id_set32_data_idx: Option<usize>,
     id_set_unlim_data_idx: Option<usize>,
+    player_is_in_limbo_idx: Option<usize>,
     scene_canvas_cache: Option<(Address, usize)>,
 }
 
@@ -180,12 +181,13 @@ impl MonomoonGame {
         let gg_slots = resolve_member_indices(
             process,
             game_globals_inst,
-            &["is_in_game", "loading_state"],
+            &["is_in_game", "loading_state", "player"],
         );
 
         let gg_idx = GameGlobalsIndices {
             is_in_game: gg_slots[0]?,
             loading_state: gg_slots[1]?,
+            player: gg_slots[2]?,
         };
 
         let sf_is_showing_idx =
@@ -205,6 +207,7 @@ impl MonomoonGame {
             sf_is_showing_idx,
             id_set32_data_idx: None,
             id_set_unlim_data_idx: None,
+            player_is_in_limbo_idx: None,
             scene_canvas_cache: None,
         })
     }
@@ -218,6 +221,7 @@ impl MonomoonGame {
         let screen_fader_is_showing =
             read_bool_member(process, self.screen_fader_inst, self.sf_is_showing_idx)?;
         let intro_cutscene_active = self.is_intro_cutscene_active(process).unwrap_or(false);
+        let player_is_in_limbo = self.read_player_is_in_limbo(process);
 
         let game_time_ms =
             read_int_member(process, self.game_state_inst, self.gs_idx.game_time_ms)?;
@@ -275,6 +279,7 @@ impl MonomoonGame {
             is_loaded,
             screen_fader_is_showing,
             intro_cutscene_active,
+            player_is_in_limbo,
             game_time_ms,
             checkpoint,
             special_save_event,
@@ -287,6 +292,33 @@ impl MonomoonGame {
             earth_runes_mask,
             trophies_mask,
         })
+    }
+
+    fn read_player_is_in_limbo(&mut self, process: &Process) -> bool {
+        let Some(player_var) =
+            read_member_variant_addr(process, self.game_globals_inst, self.gg_idx.player)
+        else {
+            return false;
+        };
+        let Some(Some(player_obj)) = read_variant_object(process, player_var) else {
+            return false;
+        };
+        let Some(player_inst) = get_script_instance(process, player_obj) else {
+            return false;
+        };
+        let idx = match self.player_is_in_limbo_idx {
+            Some(i) => i,
+            None => {
+                let Some(resolved) =
+                    resolve_member_indices(process, player_inst, &["is_in_limbo"])[0]
+                else {
+                    return false;
+                };
+                self.player_is_in_limbo_idx = Some(resolved);
+                resolved
+            }
+        };
+        read_bool_member(process, player_inst, idx).unwrap_or(false)
     }
 
     fn is_intro_cutscene_active(&mut self, process: &Process) -> Option<bool> {
@@ -391,8 +423,10 @@ pub fn check_splits(
     // P0: Category Endings
     try_fire(
         SplitId::EndMoon,
-        prev.special_save_event != ids::SPECIAL_EVENT_SKY_MOON
-            && curr.special_save_event == ids::SPECIAL_EVENT_SKY_MOON,
+        (curr.open_doors_mask & ids::DOOR_SKY_MOON) != 0
+            && (curr.open_doors_mask & ids::DOOR_KING_MARKER) == 0
+            && !prev.player_is_in_limbo
+            && curr.player_is_in_limbo,
     );
     try_fire(
         SplitId::EndCrown,
@@ -404,10 +438,9 @@ pub fn check_splits(
     );
     try_fire(
         SplitId::EndAny,
-        prev.special_save_event != ids::SPECIAL_EVENT_POST_SKY_MOON
-            && prev.special_save_event != ids::SPECIAL_EVENT_POST_END
-            && (curr.special_save_event == ids::SPECIAL_EVENT_POST_SKY_MOON
-                || curr.special_save_event == ids::SPECIAL_EVENT_POST_END),
+        (curr.open_doors_mask & (ids::DOOR_SKY_MOON | ids::DOOR_STATUE_ORB_BROKEN)) != 0
+            && prev.player_is_in_limbo
+            && !curr.player_is_in_limbo,
     );
 
     // P1: Core Tools
