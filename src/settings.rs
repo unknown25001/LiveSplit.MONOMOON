@@ -337,10 +337,15 @@ pub struct Settings {
 
 impl Settings {
     pub fn register() -> Self {
+        gui::add_title(
+            "_version",
+            concat!("LiveSplit.MONOMOON v", env!("CARGO_PKG_VERSION")),
+            0,
+        );
         gui::add_title("_grp_general", "General", 0);
         let auto_start = gui::add_bool(
             "auto_start",
-            "Auto Start (New Game on gaining control)",
+            "Auto Start (New Game on gaining moon control)",
             true,
         );
         let auto_reset = gui::add_bool(

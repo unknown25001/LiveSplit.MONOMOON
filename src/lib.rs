@@ -55,7 +55,7 @@ async fn main() {
                             if settings.auto_start {
                                 if let Some(p) = prev.as_ref() {
                                     if should_start(p, &curr) {
-                                        asr::print_message("Start run (New Game control gained)");
+                                        asr::print_message("Start run (New Game moon control gained)");
                                         timer::start();
                                         timer::pause_game_time();
                                         timer::set_game_time(Duration::milliseconds(curr.game_time_ms));
