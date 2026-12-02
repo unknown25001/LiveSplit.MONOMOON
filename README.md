@@ -16,17 +16,24 @@ Auto Splitter for **MONOMOON**, built with Rust using the LiveSplit [Auto Splitt
   - **Treasures (Book Chests)**: Lab, Wall, Sleepy, Rock
   - **Plants (Earth Runes)**: Catacombs, Swamp, Tundra / Hill, Forest
 
-## Download
-
-Download the latest `monomoon_autosplit.wasm` from [Releases](../../releases).
-
 ## Usage
+
+### LiveSplit (Recommended)
+
+This auto splitter is included in the official [LiveSplit Auto Splitters](https://github.com/LiveSplit/LiveSplit.AutoSplitters) catalog and updates automatically from the latest release.
+
+1. In LiveSplit, right-click the timer and select **Edit Splits...**.
+2. Set **Game Name** to `MONOMOON`.
+3. Click **Activate** to enable the auto splitter.
+4. Click **Settings** to configure your desired splits and options.
 
 ### Manual Setup (Local `.wasm`)
 
-1. Download `monomoon_autosplit.wasm`.
-2. In LiveSplit, right-click the timer, then **Edit Layout...**. → **+** → **Control** → **Auto Splitting Runtime**.
-4. Open the **Auto Splitting Runtime** setting, browse to `monomoon_autosplit.wasm`, and configure your desired splits.
+If you prefer to load a local `.wasm` file directly (for example, a specific release or custom build):
+
+1. Download `monomoon_autosplit.wasm` from [Releases](../../releases).
+2. In LiveSplit, right-click the timer and select **Edit Layout...** → **+** → **Control** → **Auto Splitting Runtime**.
+3. Open **Layout Settings** → **Auto Splitting Runtime**, browse to `monomoon_autosplit.wasm`, and configure your desired splits.
 
 ## Build from Source
 
