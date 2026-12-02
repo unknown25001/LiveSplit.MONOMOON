@@ -59,7 +59,9 @@ pub struct GameSnapshot {
     pub loading_state: i64,
     pub is_loaded: bool,
     pub player_enable_input: bool,
+    pub player_is_alive: bool,
     pub screen_fader_is_showing: bool,
+    pub intro_cutscene_active: bool,
     pub game_time_ms: i64,
     pub checkpoint: i64,
     pub special_save_event: i64,
@@ -81,7 +83,11 @@ impl GameSnapshot {
     }
 
     pub fn can_control(self) -> bool {
-        self.in_live_gameplay() && self.player_enable_input && self.screen_fader_is_showing
+        self.in_live_gameplay()
+            && self.player_enable_input
+            && self.player_is_alive
+            && self.screen_fader_is_showing
+            && !self.intro_cutscene_active
     }
 }
 
@@ -107,6 +113,7 @@ struct GameGlobalsIndices {
 }
 
 pub struct MonomoonGame {
+    scene_tree: SceneTree,
     game_state_inst: Address,
     game_globals_inst: Address,
     screen_fader_inst: Address,
@@ -116,6 +123,8 @@ pub struct MonomoonGame {
     id_set32_data_idx: Option<usize>,
     id_set_unlim_data_idx: Option<usize>,
     player_enable_input_idx: Option<usize>,
+    player_is_alive_idx: Option<usize>,
+    scene_canvas_cache: Option<(Address, usize)>,
 }
 
 impl MonomoonGame {
@@ -195,6 +204,7 @@ impl MonomoonGame {
         );
 
         Some(Self {
+            scene_tree,
             game_state_inst,
             game_globals_inst,
             screen_fader_inst,
@@ -204,6 +214,8 @@ impl MonomoonGame {
             id_set32_data_idx: None,
             id_set_unlim_data_idx: None,
             player_enable_input_idx: None,
+            player_is_alive_idx: None,
+            scene_canvas_cache: None,
         })
     }
 
@@ -213,10 +225,11 @@ impl MonomoonGame {
             read_int_member(process, self.game_globals_inst, self.gg_idx.loading_state)?;
         let is_loaded = read_bool_member(process, self.game_state_inst, self.gs_idx.is_loaded)?;
 
-        let player_enable_input =
-            self.read_player_enable_input(process).unwrap_or(false);
+        let (player_enable_input, player_is_alive) =
+            self.read_player_flags(process).unwrap_or((false, false));
         let screen_fader_is_showing =
             read_bool_member(process, self.screen_fader_inst, self.sf_is_showing_idx)?;
+        let intro_cutscene_active = self.is_intro_cutscene_active(process).unwrap_or(false);
 
         let game_time_ms =
             read_int_member(process, self.game_state_inst, self.gs_idx.game_time_ms)?;
@@ -273,7 +286,9 @@ impl MonomoonGame {
             loading_state,
             is_loaded,
             player_enable_input,
+            player_is_alive,
             screen_fader_is_showing,
+            intro_cutscene_active,
             game_time_ms,
             checkpoint,
             special_save_event,
@@ -288,20 +303,43 @@ impl MonomoonGame {
         })
     }
 
-    fn read_player_enable_input(&mut self, process: &Process) -> Option<bool> {
+    fn read_player_flags(&mut self, process: &Process) -> Option<(bool, bool)> {
         let player_var =
             read_member_variant_addr(process, self.game_globals_inst, self.gg_idx.player)?;
         let player_obj = read_variant_object(process, player_var)??;
         let player_inst = get_script_instance(process, player_obj)?;
-        let idx = match self.player_enable_input_idx {
-            Some(i) => i,
-            None => {
-                let resolved = resolve_member_indices(process, player_inst, &["enable_input"])[0]?;
-                self.player_enable_input_idx = Some(resolved);
-                resolved
+        let (enable_idx, alive_idx) = match (self.player_enable_input_idx, self.player_is_alive_idx)
+        {
+            (Some(e), Some(a)) => (e, a),
+            _ => {
+                let resolved =
+                    resolve_member_indices(process, player_inst, &["enable_input", "is_alive"]);
+                let e = resolved[0]?;
+                let a = resolved[1]?;
+                self.player_enable_input_idx = Some(e);
+                self.player_is_alive_idx = Some(a);
+                (e, a)
             }
         };
-        read_bool_member(process, player_inst, idx)
+        let enable_input = read_bool_member(process, player_inst, enable_idx)?;
+        let is_alive = read_bool_member(process, player_inst, alive_idx)?;
+        Some((enable_input, is_alive))
+    }
+
+    fn is_intro_cutscene_active(&mut self, process: &Process) -> Option<bool> {
+        let current_scene = self.scene_tree.current_scene(process)?;
+        let scene_inst = get_script_instance(process, current_scene)?;
+        let canvas_idx = match self.scene_canvas_cache {
+            Some((cached_scene, idx)) if cached_scene == current_scene => idx,
+            _ => {
+                let idx = resolve_member_indices(process, scene_inst, &["canvas"])[0]?;
+                self.scene_canvas_cache = Some((current_scene, idx));
+                idx
+            }
+        };
+        let canvas_var = read_member_variant_addr(process, scene_inst, canvas_idx)?;
+        let canvas_obj = read_variant_object(process, canvas_var)??;
+        Some(find_child_node(process, canvas_obj, "IntroCutscene").is_some())
     }
 }
 
