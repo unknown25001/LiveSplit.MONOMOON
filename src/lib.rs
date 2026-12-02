@@ -72,7 +72,7 @@ async fn main() {
                             if settings.auto_reset
                                 && prev.as_ref().is_some_and(|p| should_reset(p, &curr))
                             {
-                                asr::print_message("Reset run (returned to main menu)");
+                                asr::print_message("Reset run (New Game intro started)");
                                 timer::reset();
                                 triggered_splits = 0;
                             } else if let Some(p) = prev.as_ref() {

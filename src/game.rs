@@ -10,7 +10,6 @@ use crate::{
 };
 
 mod ids {
-    pub const LOADING_STATE_NOT_LOADED: i64 = 0;
     pub const LOADING_STATE_GAME_SHOWN: i64 = 6;
 
     pub const DOOR_SKY_MOON: u64 = 1 << 11;
@@ -83,6 +82,16 @@ impl GameSnapshot {
         self.in_live_gameplay()
             && self.screen_fader_is_showing
             && !self.intro_cutscene_active
+    }
+
+    pub fn is_new_game_intro(self) -> bool {
+        self.is_in_game
+            && self.intro_cutscene_active
+            && self.checkpoint == 0
+            && self.special_save_event == 0
+            && self.items_mask == 0
+            && self.solved_constellations == 0
+            && self.game_time_ms < 5_000
     }
 }
 
@@ -392,10 +401,7 @@ pub fn should_start(prev: &GameSnapshot, curr: &GameSnapshot) -> bool {
 }
 
 pub fn should_reset(prev: &GameSnapshot, curr: &GameSnapshot) -> bool {
-    (prev.is_in_game && !curr.is_in_game)
-        || (prev.loading_state == ids::LOADING_STATE_GAME_SHOWN
-            && curr.loading_state == ids::LOADING_STATE_NOT_LOADED
-            && !curr.is_in_game)
+    !prev.is_new_game_intro() && curr.is_new_game_intro()
 }
 
 fn rising_bit(prev: u64, curr: u64, bit: u64) -> bool {

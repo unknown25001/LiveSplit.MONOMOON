@@ -349,9 +349,9 @@ impl Settings {
             true,
         );
         let auto_reset = gui::add_bool(
-            "auto_reset",
-            "Auto Reset (Returning to Main Menu)",
-            true,
+            "auto_reset_new_game",
+            "Auto Reset (Starting a New Game)",
+            false,
         );
 
         let mut enabled_splits = 0u64;
@@ -375,7 +375,7 @@ impl Settings {
     pub fn update(&mut self) {
         let map = Map::load();
         self.auto_start = read_bool(&map, "auto_start", true);
-        self.auto_reset = read_bool(&map, "auto_reset", true);
+        self.auto_reset = read_bool(&map, "auto_reset_new_game", false);
 
         let mut mask = 0u64;
         for split in ALL_SPLITS {

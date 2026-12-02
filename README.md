@@ -5,7 +5,7 @@ Auto Splitter for **MONOMOON**, built with Rust using the LiveSplit [Auto Splitt
 ## Features
 
 - **Auto Start**: Automatically starts the timer when gaining control in a New Game (enabled by default).
-- **Auto Reset**: Resets the timer when returning Main Menu.
+- **Auto Reset**: Optionally resets the timer when starting a New Game (disabled by default; returning to the main menu never resets the timer).
 - **IGT Sync**: Syncs LiveSplit's Game Time with the game's built-in timer during live gameplay.
 - **Configurable Splits**:
   - **Category Endings**: `Moon%` (enabled by default), `Crown%`, `Full Moon% / 100%`, `Any%`
